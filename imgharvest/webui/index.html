@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ImgHarvest</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1c2330;--mut:#667085;--line:#e4e7ec;--pri:#2f6feb;--pri-fg:#fff;--ok:#12a150;--warn:#d97706;--err:#d92d20;--code:#f1f3f6}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1319;--card:#171c24;--fg:#e6e9ef;--mut:#98a2b3;--line:#2a3140;--pri:#5b8def;--code:#10151c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:14px 16px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+header h1{font-size:20px;margin:0}
+header small{color:var(--mut)}
+nav{display:flex;gap:4px;padding:0 12px;border-bottom:1px solid var(--line);overflow-x:auto}
+nav button{background:none;border:0;color:var(--mut);padding:10px 14px;font:inherit;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+nav button.on{color:var(--fg);border-color:var(--pri);font-weight:600}
+main{max-width:980px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input[type=text],input[type=number],select,textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
+textarea{min-height:90px;resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px}
+.chk{display:flex;align-items:center;gap:8px;margin:8px 0;color:var(--fg);font-size:14px}
+.chk input{width:18px;height:18px}
+details{border:1px solid var(--line);border-radius:10px;padding:2px 12px;margin:10px 0}
+summary{cursor:pointer;padding:10px 0;font-weight:600}
+button.btn{background:var(--pri);color:var(--pri-fg);border:0;border-radius:9px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
+button.btn.sec{background:transparent;color:var(--fg);border:1px solid var(--line)}
+button.btn.danger{background:var(--err)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pill{display:inline-block;font-size:12px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--mut)}
+.pill.running{color:var(--pri);border-color:var(--pri)}.pill.done{color:var(--ok);border-color:var(--ok)}
+.pill.error{color:var(--err);border-color:var(--err)}.pill.stopped{color:var(--warn);border-color:var(--warn)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:8px;margin:10px 0}
+.stat{background:var(--bg);border-radius:8px;padding:8px;text-align:center}
+.stat b{display:block;font-size:18px}.stat span{font-size:11px;color:var(--mut)}
+pre.log{background:var(--code);border-radius:8px;padding:10px;max-height:240px;overflow:auto;font-size:12px;margin:8px 0 0;white-space:pre-wrap;word-break:break-all}
+.l-warn{color:var(--warn)}.l-error{color:var(--err)}
+.bar{height:4px;background:var(--line);border-radius:4px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;width:35%;background:var(--pri);animation:sl 1.1s infinite ease-in-out}
+@keyframes sl{0%{margin-left:-35%}100%{margin-left:100%}}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.gal a{display:block;position:relative;background:var(--code);border-radius:8px;overflow:hidden;aspect-ratio:1}
+.gal img{width:100%;height:100%;object-fit:cover;display:block}
+.gal span{position:absolute;left:0;right:0;bottom:0;background:#000a;color:#fff;font-size:10px;padding:2px 5px}
+.mut{color:var(--mut);font-size:13px}.hide{display:none}
+.err{color:var(--err);margin-top:8px}
+</style>
+</head>
+<body>
+<header><h1>ImgHarvest</h1><small id="info"></small></header>
+<nav id="tabs">
+  <button data-t="new" class="on">New crawl</button>
+  <button data-t="jobs">Jobs <span id="jobcount"></span></button>
+  <button data-t="lib">Library</button>
+</nav>
+<main>
+
+<section id="t-new">
+<form id="form" class="card" autocomplete="off">
+  <label>Start URL(s), one per line</label>
+  <textarea name="urls" placeholder="https://example.com/gallery"></textarea>
+  <div class="grid">
+    <div><label>Mode</label>
+      <select name="mode"><option value="auto">auto (static, then browser)</option><option value="static">static (fast)</option><option value="browser">browser (JavaScript)</option></select></div>
+    <div><label>Folder name (same name = resume)</label><input type="text" name="folder" placeholder="auto from domain"></div>
+    <div><label>Link depth</label><input type="number" name="max_depth" min="0" max="10" value="0"></div>
+    <div><label>Max pages</label><input type="number" name="max_pages" min="1" value="25"></div>
+  </div>
+
+  <details open><summary>Filters &amp; duplicates</summary>
+    <div class="grid">
+      <div><label>Min width (px)</label><input type="number" name="min_width" value="100"></div>
+      <div><label>Min height (px)</label><input type="number" name="min_height" value="100"></div>
+      <div><label>Min size (KB)</label><input type="number" name="min_kb" value="2" step="0.5"></div>
+      <div><label>Similarity threshold (0-20)</label><input type="number" name="similar_threshold" value="5" min="0" max="20"></div>
+    </div>
+    <label class="chk"><input type="checkbox" name="dedupe_exact" checked> Skip exact duplicates (SHA-256)</label>
+    <label class="chk"><input type="checkbox" name="dedupe_similar" checked> Skip near-duplicates (perceptual hash)</label>
+    <label class="chk"><input type="checkbox" name="prefer_larger" checked> Keep the larger version of near-duplicates</label>
+    <label class="chk"><input type="checkbox" name="css_backgrounds" checked> Include CSS background images</label>
+    <label class="chk"><input type="checkbox" name="include_svg"> Include SVG files</label>
+  </details>
+
+  <details><summary>Browser mode (JavaScript sites)</summary>
+    <div class="grid">
+      <div><label>"Load more" CSS selector (blank = auto)</label><input type="text" name="load_more_selector" placeholder="button.load-more"></div>
+      <div><label>"Next page" CSS selector (blank = auto)</label><input type="text" name="next_selector" placeholder="a.next"></div>
+      <div><label>Max load-more clicks</label><input type="number" name="max_clicks" value="30"></div>
+      <div><label>Max next-page clicks</label><input type="number" name="max_next" value="50"></div>
+    </div>
+    <label>Chromium path (optional)</label><input type="text" name="browser_path" placeholder="/usr/bin/chromium">
+    <label class="chk"><input type="checkbox" name="headless" checked> Headless</label>
+    <label class="chk"><input type="checkbox" name="auto_scroll" checked> Auto-scroll (lazy loading / infinite scroll)</label>
+  </details>
+
+  <details><summary>Network &amp; retry</summary>
+    <div class="grid">
+      <div><label>Parallel downloads</label><input type="number" name="workers" value="8" min="1" max="32"></div>
+      <div><label>Retries</label><input type="number" name="retries" value="4" min="0" max="10"></div>
+      <div><label>Backoff base (s)</label><input type="number" name="backoff_base" value="1" step="0.1"></div>
+      <div><label>Delay between pages (s)</label><input type="number" name="delay" value="0.5" step="0.1"></div>
+    </div>
+    <label class="chk"><input type="checkbox" name="respect_robots" checked> Respect robots.txt</label>
+    <label class="chk"><input type="checkbox" name="retry_failed" checked> Retry previously failed URLs</label>
+    <label class="chk"><input type="checkbox" name="retry_filtered"> Re-check previously filtered URLs (after changing filters)</label>
+  </details>
+
+  <details><summary>Advanced</summary>
+    <label>URL template with {n} (page numbers)</label><input type="text" name="url_template" placeholder="https://site.com/gallery?page={n}">
+    <div class="grid">
+      <div><label>From page</label><input type="number" name="template_start" value="1"></div>
+      <div><label>To page</label><input type="number" name="template_end" value="1"></div>
+    </div>
+    <label>Only follow links matching (regex)</label><input type="text" name="follow_pattern">
+    <label>Never follow links matching (regex)</label><input type="text" name="exclude_pattern">
+    <label>Extra URL block patterns (regex, one per line)</label><textarea name="block_patterns" style="min-height:56px"></textarea>
+    <label>Extra headers (one per line: Name: value)</label><textarea name="headers" style="min-height:56px"></textarea>
+    <label>Cookies (a=b; c=d)</label><input type="text" name="cookies">
+    <label>Proxy</label><input type="text" name="proxy" placeholder="http://127.0.0.1:8080">
+    <label class="chk"><input type="checkbox" name="same_domain" checked> Stay on the same domain when following links</label>
+    <label class="chk"><input type="checkbox" name="follow_pagination" checked> Follow pagination (Next links / buttons)</label>
+    <label class="chk"><input type="checkbox" name="verify_ssl" checked> Verify TLS certificates</label>
+  </details>
+
+  <div class="row" style="margin-top:12px"><button class="btn" type="submit">Start crawl</button><span class="mut" id="caps"></span></div>
+  <div class="err" id="formerr"></div>
+</form>
+</section>
+
+<section id="t-jobs" class="hide"><div id="joblist"><p class="mut">No jobs yet.</p></div></section>
+
+<section id="t-lib" class="hide">
+  <div id="libhead" class="card"></div>
+  <div id="gallery" class="gal"></div>
+  <div class="row" style="margin-top:12px"><button class="btn sec hide" id="more">Load more</button></div>
+</section>
+
+</main>
+<script>
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path,opts={}){
+  const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opts});
+  const t=await r.text();let j={};try{j=JSON.parse(t)}catch(e){}
+  if(!r.ok)throw new Error(j.error||r.statusText);return j;
+}
+const fmtB=n=>{n=+n||0;for(const u of['B','KB','MB','GB']){if(n<1024||u==='GB')return(u==='B'?n.toFixed(0):n.toFixed(1))+' '+u;n/=1024}};
+
+// ---- tabs
+let tab='new';
+function show(t){tab=t;
+  for(const s of['new','jobs','lib'])$('#t-'+s).classList.toggle('hide',s!==t);
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  if(t==='jobs')refreshJobs(); if(t==='lib')loadFolders();
+}
+$('#tabs').onclick=e=>{if(e.target.dataset.t)show(e.target.dataset.t)};
+
+// ---- info
+api('/api/info').then(i=>{
+  $('#info').textContent='v'+i.version+' · saving to '+i.root;
+  const c=i.caps||{};
+  $('#caps').textContent=c.playwright?(c.chromium_installed===false?'Browser mode: Playwright found, Chromium missing':'Browser mode: available'):'Browser mode: not installed (static mode works)';
+}).catch(()=>{});
+
+// ---- form
+function gather(form){const o={};
+  for(const el of form.elements){if(!el.name)continue;
+    if(el.type==='checkbox')o[el.name]=el.checked; else if(el.value!=='')o[el.name]=el.value;}
+  return o;}
+$('#form').onsubmit=async e=>{e.preventDefault();$('#formerr').textContent='';
+  try{await api('/api/jobs',{method:'POST',body:JSON.stringify(gather(e.target))});show('jobs')}
+  catch(err){$('#formerr').textContent=err.message}};
+
+// ---- jobs
+let timer=null;
+function jobHTML(j){
+  const s=j.stats||{};const run=j.status==='running'||j.status==='queued';
+  const logs=(j.events||[]).map(e=>`<div class="l-${esc(e.level)}">${esc(e.t)} ${esc(e.msg)}</div>`).join('');
+  const st=[['pages','pages'],['found','found'],['downloaded','saved'],['duplicates','dupes'],['filtered','filtered'],['failed','failed'],['skipped','skipped']]
+    .map(([k,l])=>`<div class="stat"><b>${s[k]||0}</b><span>${l}</span></div>`).join('')
+    +`<div class="stat"><b>${fmtB(s.bytes)}</b><span>size</span></div>`;
+  return `<div class="card" data-id="${esc(j.id)}">
+    <div class="row"><strong>${esc(j.folder)}</strong><span class="pill ${esc(j.status)}">${esc(j.status)}</span><span class="mut">${esc(j.mode)} · ${j.elapsed}s</span></div>
+    <div class="mut" style="word-break:break-all">${esc((j.urls||[]).slice(0,3).join('  '))}</div>
+    ${run?'<div class="bar"><i></i></div>':''}<div class="stats">${st}</div>
+    <div class="row">${run?`<button class="btn danger" data-stop="${esc(j.id)}">Stop</button>`:`<button class="btn sec" data-lib="${esc(j.folder)}">Open in library</button>`}</div>
+    ${j.error?`<div class="err">${esc(j.error)}</div>`:''}<pre class="log" data-log>${logs}</pre></div>`;}
+async function refreshJobs(){
+  try{const jobs=await api('/api/jobs');
+    const active=jobs.filter(j=>j.status==='running'||j.status==='queued').length;
+    $('#jobcount').textContent=active?`(${active})`:'';
+    if(tab!=='jobs')return;
+    const box=$('#joblist');
+    const stick=[...box.querySelectorAll('[data-log]')].map(p=>p.scrollTop+p.clientHeight>=p.scrollHeight-8);
+    box.innerHTML=jobs.length?jobs.map(jobHTML).join(''):'<p class="mut">No jobs yet.</p>';
+    box.querySelectorAll('[data-log]').forEach((p,i)=>{if(stick[i]!==false)p.scrollTop=p.scrollHeight});
+  }catch(e){}}
+$('#joblist').onclick=async e=>{
+  if(e.target.dataset.stop){await api(`/api/jobs/${e.target.dataset.stop}/stop`,{method:'POST',body:'{}'});refreshJobs()}
+  if(e.target.dataset.lib){show('lib');openFolder(e.target.dataset.lib)}};
+setInterval(()=>{if(document.visibilityState==='visible')refreshJobs()},1500);
+refreshJobs();
+
+// ---- library
+let cur=null,off=0;
+async function loadFolders(){
+  const list=await api('/api/folders');
+  $('#libhead').innerHTML=list.length?'<strong>Folders</strong><div style="margin-top:8px" class="row">'+list.map(f=>
+    `<button class="btn sec" data-f="${esc(f.name)}">${esc(f.name)} · ${f.images} imgs · ${fmtB(f.bytes)}</button>`).join('')+'</div>':'<span class="mut">Nothing downloaded yet.</span>';
+  $('#gallery').innerHTML='';$('#more').classList.add('hide');
+  if(cur&&list.some(f=>f.name===cur))openFolder(cur);}
+$('#libhead').onclick=e=>{if(e.target.dataset.f)openFolder(e.target.dataset.f)};
+async function openFolder(name){cur=name;off=0;$('#gallery').innerHTML='';
+  const n=encodeURIComponent(name);
+  $('#libhead').querySelectorAll('.links').forEach(x=>x.remove());
+  const d=document.createElement('div');d.className='row links';d.style.marginTop='10px';
+  d.innerHTML=`<span class="mut">${esc(name)}:</span><a href="/api/folders/${n}/zip"><button class="btn" type="button">Download ZIP</button></a>
+   <a href="/api/folders/${n}/log.csv"><button class="btn sec" type="button">log.csv</button></a>
+   <a href="/api/folders/${n}/log.json"><button class="btn sec" type="button">log.json</button></a>`;
+  $('#libhead').appendChild(d);await more();}
+async function more(){
+  const n=encodeURIComponent(cur);const r=await api(`/api/folders/${n}/images?offset=${off}&limit=120`);
+  $('#gallery').insertAdjacentHTML('beforeend',r.items.map(i=>
+    `<a href="/files/${n}/images/${encodeURIComponent(i.file)}" target="_blank" rel="noopener"><img loading="lazy" src="/thumb/${n}/${encodeURIComponent(i.file)}" alt=""><span>${i.width||'?'}×${i.height||'?'} · ${fmtB(i.bytes)}</span></a>`).join(''));
+  off+=r.items.length;$('#more').classList.toggle('hide',off>=r.total);}
+$('#more').onclick=more;
+</script>
+</body>
+</html>
